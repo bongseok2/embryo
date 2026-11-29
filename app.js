@@ -36,7 +36,9 @@ const firebaseConfig={
 };
 firebase.initializeApp(firebaseConfig);
 const db=firebase.database();
-const save=()=>{db.ref("planner").set({mode:S.mode,date:S.date,nick:S.nick,theme:S.theme,kicks:S.kicks,contractions:S.contractions,supps:S.supps,logs:S.logs})};
+const fbErr=e=>{console.error("Firebase error:",e);const el=$("fbStat");if(el)el.textContent="⚠️ 저장 오류: "+(e&&e.message?e.message:e)};
+const save=()=>{db.ref("planner").set({mode:S.mode,date:S.date,nick:S.nick,theme:S.theme,kicks:S.kicks,contractions:S.contractions,supps:S.supps,logs:S.logs}).catch(fbErr)};
+db.ref(".info/connected").on("value",s=>{const el=$("fbStat");if(el)el.textContent=s.val()?"● Firebase 연결됨":"○ 오프라인 / 연결 중..."});
 function applyTheme(){
   const sysDark=window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches;
   const isDark=S.theme?S.theme==="dark":sysDark;
@@ -175,11 +177,11 @@ function renderList(){
     const a=el.dataset.a,id=el.dataset.id;
     const fn=()=>{
       const t=S.tasks.find(x=>x.id===id);
-      if(a==="chk"){t.done=el.checked;db.ref("alarm_list/"+id).update({done:t.done})}
+      if(a==="chk"){t.done=el.checked;db.ref("alarm_list/"+id).update({done:t.done}).catch(fbErr)}
       else if(a==="edit"){editing=id;render();return}
       else if(a==="no"){editing=null;render();return}
-      else if(a==="del"){S.tasks=S.tasks.filter(x=>x.id!==id);db.ref("alarm_list/"+id).remove()}
-      else if(a==="ok"){const v=$("eT").value.trim();if(!v){$("eT").focus();return}t.do=v;t.time=readTime("eTm");t.tag=$("eTg").value;editing=null;db.ref("alarm_list/"+id).update({do:t.do,time:t.time,tag:t.tag})}
+      else if(a==="del"){S.tasks=S.tasks.filter(x=>x.id!==id);db.ref("alarm_list/"+id).remove().catch(fbErr)}
+      else if(a==="ok"){const v=$("eT").value.trim();if(!v){$("eT").focus();return}t.do=v;t.time=readTime("eTm");t.tag=$("eTg").value;editing=null;db.ref("alarm_list/"+id).update({do:t.do,time:t.time,tag:t.tag}).catch(fbErr)}
       render();
     };
     if(a==="chk")el.onchange=fn;else el.onclick=fn;
@@ -190,7 +192,7 @@ function addTask(title,date,time,tag){
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const item={do:title,time:time||"",date,tag:tag||"",done:false};
   S.tasks.push(Object.assign({id},item));
-  db.ref("alarm_list/"+id).set(item);
+  db.ref("alarm_list/"+id).set(item).catch(fbErr);
   render();
 }
 $("addBtn").onclick=()=>{const v=$("newTitle").value;if(!v.trim()){$("newTitle").focus();return}addTask(v,sel,readTime("new"),$("newTag").value);$("newTitle").value="";$("newTimePick").innerHTML=timeSelectHtml("new","");bindTimeSelect("new");$("newTitle").focus()};
