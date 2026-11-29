@@ -23,23 +23,37 @@ const parse=s=>{const[a,b,c]=s.split("-").map(Number);return new Date(a,b-1,c)};
 const today=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const diff=(a,b)=>Math.round((a-b)/864e5);
-let S={mode:"preg",date:"",nick:"오복이",tasks:[]},sel=ymd(today()),view=ymd(today()).slice(0,7),editing=null,showSetup=false,draftMode="preg";
+let S={mode:"preg",date:"",nick:"오복이",tasks:[],theme:"",kicks:[],contractions:[],supps:{},logs:[]},sel=ymd(today()),view=ymd(today()).slice(0,7),editing=null,showSetup=false,draftMode="preg",toolTab="kick",kickStart=null,kickCount=0,contStart=null,timerId=null;
 try{const r=localStorage.getItem("mp1");if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
 const save=()=>{try{localStorage.setItem("mp1",JSON.stringify(S))}catch(e){}};
+function applyTheme(){
+  const sysDark=window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches;
+  const isDark=S.theme?S.theme==="dark":sysDark;
+  if(S.theme)document.documentElement.setAttribute("data-theme",S.theme);
+  else document.documentElement.removeAttribute("data-theme");
+  const btn=$("themeBtn");if(btn)btn.textContent=isDark?"☀️ 라이트":"🌙 다크";
+}
+$("themeBtn").onclick=()=>{
+  const sysDark=window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches;
+  const curDark=S.theme?S.theme==="dark":sysDark;
+  S.theme=curDark?"light":"dark";
+  save();applyTheme();
+};
+applyTheme();
 function stage(){
   if(!S.date)return null;
   const t=today(),d0=parse(S.date);
   if(S.mode==="preg"){
-    const days=diff(t,addDays(d0,-280));
-    const w=Math.max(0,Math.floor(days/7));
+    const raw=diff(t,addDays(d0,-280)),days=Math.max(0,raw);
+    const w=Math.floor(days/7);
     const st=PREG.find(s=>Math.max(w,1)<=s[0])||PREG[PREG.length-1];
-    return{num:w,unit:"주",title:w+"주 "+(days%7)+"일",sub:days<0?"예정일보다 이른 날짜예요. 날짜를 확인해 주세요.":"출산 예정일까지 "+Math.max(0,diff(d0,t))+"일 남았어요",pct:Math.min(1,Math.max(0,days/280)),st};
+    return{num:w,unit:"주",title:w+"주 "+(days%7)+"일",sub:raw<0?"예정일보다 280일 이상 남았어요. 날짜를 확인해 주세요.":"출산 예정일까지 "+Math.max(0,diff(d0,t))+"일 남았어요",pct:Math.min(1,days/280),st};
   }
-  const days=diff(t,d0);
-  const w=Math.max(0,Math.floor(days/7));
+  const raw=diff(t,d0),days=Math.max(0,raw);
+  const w=Math.floor(days/7);
   const st=BABY.find(s=>w<=s[0]);
   const label=days<84?"생후 "+w+"주 "+(days%7)+"일":"생후 "+Math.floor(days/30.4)+"개월";
-  return{num:days<84?w:Math.floor(days/30.4),unit:days<84?"주":"개월",title:label,sub:"태어난 지 "+(days+1)+"일째예요",pct:Math.min(1,w/52),st};
+  return{num:days<84?w:Math.floor(days/30.4),unit:days<84?"주":"개월",title:label,sub:raw<0?"아기 생일이 오늘 이후예요. 날짜를 확인해 주세요.":"태어난 지 "+(days+1)+"일째예요",pct:Math.min(1,w/52),st};
 }
 function renderHero(){
   const s=stage();
@@ -75,30 +89,40 @@ function renderInfo(){
   $("info").innerHTML='<h2>'+esc(st[1])+'</h2><button class="more" data-k="baby"><span>아기</span><small>자세히 보기 ›</small></button><p>'+esc(st[2])+'</p><button class="more" data-k="mom"><span>엄마</span><small>자세히 보기 ›</small></button><p>'+esc(st[3])+'</p><p class="note">일반적인 참고 정보예요. 아기와 엄마마다 달라서 검사·접종 일정은 담당 의사와 꼭 확인하세요.</p>';
   $("info").querySelectorAll(".more").forEach(b=>b.onclick=()=>{location.hash=b.dataset.k});
 }
+const sortTasks=arr=>arr.slice().sort((a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99"));
+function renderUpcoming(){
+  const t=today(),end=ymd(addDays(t,14)),tStr=ymd(t);
+  const up=S.tasks.filter(a=>!a.done&&a.date>=tStr&&a.date<=end).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||"99:99").localeCompare(b.time||"99:99")).slice(0,5);
+  if(!up.length){$("upcoming").innerHTML="";return}
+  $("upcoming").innerHTML='<div class="up"><h3>다가오는 일정 (2주 이내)</h3>'+up.map(a=>{const x=parse(a.date),dLeft=diff(x,t);return'<button class="up-item" data-d="'+a.date+'"><span>'+(a.time?'<b class="tm">'+esc(a.time)+'</b> ':'')+esc(a.title)+(a.tag?'<span class="tag">'+esc(a.tag)+'</span>':'')+'</span><small>'+(dLeft===0?"오늘":(x.getMonth()+1)+"/"+x.getDate()+" (D-"+dLeft+")")+'</small></button>'}).join("")+'</div>';
+  $("upcoming").querySelectorAll(".up-item").forEach(b=>b.onclick=()=>openModal(b.dataset.d));
+}
 function renderCal(){
   const[y,m]=view.split("-").map(Number),first=new Date(y,m-1,1),n=new Date(y,m,0).getDate(),t=ymd(today());
   $("mon").textContent=y+"년 "+m+"월";
   let h=DOW.map((d,j)=>'<div class="dow'+(j?'':' sun')+'">'+d+'</div>').join("")+'<div></div>'.repeat(first.getDay());
-  for(let i=1;i<=n;i++){const k=view+"-"+String(i).padStart(2,"0"),ts=S.tasks.filter(a=>a.date===k),c=ts.filter(a=>!a.done).length;
-    h+='<button class="day'+(k===t?" today":"")+(HOL[k]||new Date(y,m-1,i).getDay()===0?" red":"")+'" data-d="'+k+'" aria-label="'+m+'월 '+i+'일'+(HOL[k]?", "+HOL[k]:"")+(c?", 할 일 "+c+"개":"")+'"><b>'+i+'</b>'+ts.slice(0,2).map(a=>'<em'+(a.done?' class="d"':'')+'>'+esc(a.title)+'</em>').join("")+(ts.length>2?'<em>+'+(ts.length-2)+'</em>':"")+'</button>'}
+  for(let i=1;i<=n;i++){const k=view+"-"+String(i).padStart(2,"0"),ts=sortTasks(S.tasks.filter(a=>a.date===k)),c=ts.filter(a=>!a.done).length;
+    h+='<button class="day'+(k===t?" today":"")+(HOL[k]||new Date(y,m-1,i).getDay()===0?" red":"")+'" data-d="'+k+'" aria-label="'+m+'월 '+i+'일'+(HOL[k]?", "+HOL[k]:"")+(c?", 할 일 "+c+"개":"")+'"><b>'+i+'</b>'+ts.slice(0,2).map(a=>'<em'+(a.done?' class="d"':'')+'>'+(a.time?a.time+" ":"")+esc(a.title)+'</em>').join("")+(ts.length>2?'<em>+'+(ts.length-2)+'</em>':"")+'</button>'}
   $("cal").innerHTML=h;
   $("cal").querySelectorAll(".day").forEach(b=>b.onclick=()=>openModal(b.dataset.d));
+  renderUpcoming();
 }
-function openModal(d,pre){
+function openModal(d,pre,preTag){
   sel=d;editing=null;$("modal").hidden=false;
   const x=parse(d);$("mt").textContent=(x.getMonth()+1)+"월 "+x.getDate()+"일 ("+DOW[x.getDay()]+")"+(HOL[d]?" · "+HOL[d]:"");
-  $("newTitle").value=pre||"";renderList();$("newTitle").focus();
+  $("newTitle").value=pre||"";$("newTime").value="";$("newTag").value=preTag||"";renderList();$("newTitle").focus();
 }
 function closeModal(){$("modal").hidden=true;editing=null;renderCal()}
 function renderList(){
-  const items=S.tasks.filter(t=>t.date===sel);
+  const items=sortTasks(S.tasks.filter(t=>t.date===sel));
   let h="";
   if(!items.length)h+='<div class="empty">이 날은 일정이 없어요. 위에서 추가해 보세요.</div>';
   items.forEach(t=>{
     if(editing===t.id){
-      h+='<div class="task"><div class="edit"><input id="eT" value="'+esc(t.title)+'" aria-label="할 일 수정"><div class="acts"><button class="btn" data-a="ok" data-id="'+t.id+'">저장</button><button data-a="no">취소</button></div></div></div>';
+      const tagOpts=["","병원/검사","영양제","준비물"].map(v=>'<option value="'+v+'"'+(t.tag===v?" selected":"")+'>'+(v||"일반")+'</option>').join("");
+      h+='<div class="task"><div class="edit"><input id="eT" value="'+esc(t.title)+'" aria-label="할 일 수정"><div class="row"><input id="eTm" type="time" value="'+esc(t.time||"")+'" aria-label="시간 수정"><select id="eTg" aria-label="분류 수정">'+tagOpts+'</select></div><div class="acts"><button class="btn" data-a="ok" data-id="'+t.id+'">저장</button><button data-a="no">취소</button></div></div></div>';
     }else{
-      h+='<div class="task'+(t.done?" done":"")+'"><input type="checkbox" data-a="chk" data-id="'+t.id+'" '+(t.done?"checked":"")+' aria-label="완료"><div class="t"><span>'+esc(t.title)+'</span></div><div class="acts"><button data-a="edit" data-id="'+t.id+'">수정</button><button class="del" data-a="del" data-id="'+t.id+'">삭제</button></div></div>';
+      h+='<div class="task'+(t.done?" done":"")+'"><input type="checkbox" data-a="chk" data-id="'+t.id+'" '+(t.done?"checked":"")+' aria-label="완료"><div class="t">'+(t.time?'<span class="tm">'+esc(t.time)+'</span>':'')+'<span>'+esc(t.title)+'</span>'+(t.tag?'<span class="tag">'+esc(t.tag)+'</span>':'')+'</div><div class="acts"><button data-a="edit" data-id="'+t.id+'">수정</button><button class="del" data-a="del" data-id="'+t.id+'">삭제</button></div></div>';
     }
   });
   $("list").innerHTML=h;
@@ -110,26 +134,27 @@ function renderList(){
       else if(a==="edit"){editing=id;render();return}
       else if(a==="no"){editing=null;render();return}
       else if(a==="del"){S.tasks=S.tasks.filter(x=>x.id!==id)}
-      else if(a==="ok"){const v=$("eT").value.trim();if(!v){$("eT").focus();return}t.title=v;editing=null}
+      else if(a==="ok"){const v=$("eT").value.trim();if(!v){$("eT").focus();return}t.title=v;t.time=$("eTm").value;t.tag=$("eTg").value;editing=null}
       save();render();
     };
     if(a==="chk")el.onchange=fn;else el.onclick=fn;
   });
 }
-function addTask(title,date){
+function addTask(title,date,time,tag){
   title=title.trim();if(!title)return;
-  S.tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title,date,done:false});
+  S.tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title,date,time:time||"",tag:tag||"",done:false});
   save();render();
 }
-$("addBtn").onclick=()=>{const v=$("newTitle").value;if(!v.trim()){$("newTitle").focus();return}addTask(v,sel);$("newTitle").value="";$("newTitle").focus()};
+$("addBtn").onclick=()=>{const v=$("newTitle").value;if(!v.trim()){$("newTitle").focus();return}addTask(v,sel,$("newTime").value,$("newTag").value);$("newTitle").value="";$("newTime").value="";$("newTitle").focus()};
 $("newTitle").onkeydown=e=>{if(e.key==="Enter")$("addBtn").click()};
 const shift=n=>{const[y,m]=view.split("-").map(Number),d=new Date(y,m-1+n,1);view=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");renderCal()};
 $("prev").onclick=()=>shift(-1);
 $("next").onclick=()=>shift(1);
+$("todayBtn").onclick=()=>{view=ymd(today()).slice(0,7);renderCal()};
 $("close").onclick=closeModal;
 $("modal").onclick=e=>{if(e.target===$("modal"))closeModal()};
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("modal").hidden)closeModal()});
-function render(){renderHero();renderSetup();renderInfo();renderCal();if(!$("modal").hidden)renderList()}
+function render(){renderHero();renderSetup();renderInfo();renderCheckups();renderTools();renderCal();if(!$("modal").hidden)renderList()}
 const HOL=Object.fromEntries('2026-01-01=신정|2026-02-16=설날 연휴|2026-02-17=설날|2026-02-18=설날 연휴|2026-03-01=삼일절|2026-03-02=대체공휴일(삼일절)|2026-05-01=노동절|2026-05-05=어린이날|2026-05-24=부처님오신날|2026-05-25=대체공휴일(부처님오신날)|2026-06-03=지방선거일|2026-06-06=현충일|2026-07-17=제헌절|2026-08-15=광복절|2026-08-17=대체공휴일(광복절)|2026-09-24=추석 연휴|2026-09-25=추석|2026-09-26=추석 연휴|2026-10-03=개천절|2026-10-05=대체공휴일(개천절)|2026-10-09=한글날|2026-12-25=성탄절|2027-01-01=신정|2027-02-06=설날 연휴|2027-02-07=설날|2027-02-08=설날 연휴|2027-02-09=대체공휴일(설날)|2027-03-01=삼일절|2027-05-01=노동절|2027-05-03=대체공휴일(노동절)|2027-05-05=어린이날|2027-05-13=부처님오신날|2027-06-06=현충일|2027-07-17=제헌절|2027-07-19=대체공휴일(제헌절)|2027-08-15=광복절|2027-08-16=대체공휴일(광복절)|2027-09-14=추석 연휴|2027-09-15=추석|2027-09-16=추석 연휴|2027-10-03=개천절|2027-10-04=대체공휴일(개천절)|2027-10-09=한글날|2027-10-11=대체공휴일(한글날)|2027-12-25=성탄절|2027-12-27=대체공휴일(성탄절)'.split('|').map(s=>s.split('=')));
 const SZ='0.6,0,렌틸콩|1.3,0,블루베리|1.6,1,라즈베리|2.3,2,체리|3.1,4,금귤|4.1,7,무화과|5.4,14,라임|7.4,23,완두콩 꼬투리|8.7,43,레몬|10.1,70,사과|11.6,100,아보카도|13,140,순무|14.2,190,파프리카|15.3,240,토마토|25.6,300,바나나|26.7,360,당근|27.8,430,파파야|28.9,500,자몽|30,600,옥수수|34.6,660,무|35.6,760,대파|36.6,875,콜리플라워|37.6,1000,가지|38.6,1150,단호박|39.9,1320,양배추|41.1,1500,코코넛|42.4,1700,배추|43.7,1920,파인애플|45,2150,멜론|46.2,2380,큰 멜론|47.4,2620,로메인|48.6,2860,근대|49.8,3080,리크|50.7,3290,작은 수박|51.2,3460,수박'.split('|');
 const DET=[
@@ -175,6 +200,100 @@ function showDetail(k){
   $('detail').innerHTML=h;$('detail').hidden=false;$('detail').scrollTop=0;
   $('detail').querySelectorAll('.mini').forEach(x=>{x.onclick=()=>openModal(ymd(today()),s.st[4][x.dataset.i])});
   $('back').onclick=()=>{location.hash='home'};
+}
+const CHECKUPS=[["1차 기형아 검사",11,13],["2차 기형아 검사",15,20],["정밀 초음파",20,24],["임신성 당뇨 검사",24,28],["백일해(Tdap) 예방접종",27,36],["GBS(B군 연쇄상구균) 검사",35,37]];
+const SUPPS=["엽산","철분","비타민D","오메가3","칼슘"];
+const fmtDur=s=>{const m=Math.floor(s/60),r=s%60;return m?m+"분 "+r+"초":r+"초"};
+const fmtClock=ms=>{const s=Math.max(0,Math.floor(ms/1000));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")};
+const fmtHM=ts=>{const d=new Date(ts);return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+function renderCheckups(){
+  const s=stage();
+  if(!s||S.mode!=="preg"){$("checkups").hidden=true;return}
+  $("checkups").hidden=false;
+  const d0=parse(S.date),md=d=>(d.getMonth()+1)+"."+d.getDate();
+  const rows=CHECKUPS.map(([name,w1,w2])=>{
+    const a=addDays(d0,-280+w1*7),b=addDays(d0,-280+w2*7+6),mid=addDays(d0,-280+Math.round((w1+w2)/2)*7);
+    const isNow=s.num>=w1&&s.num<=w2,done=S.tasks.some(t=>t.title.includes(name.split("(")[0].trim()));
+    return'<li><div class="chk-info"><strong>'+esc(name)+(done?' <span class="tag">등록됨</span>':'')+'</strong><small'+(isNow?' class="now"':'')+'>'+w1+'~'+w2+'주 ('+md(a)+' ~ '+md(b)+')'+(isNow?' · 지금 시기예요':'')+'</small></div><button class="mini" data-n="'+esc(name)+'" data-d="'+ymd(mid)+'">일정 추가</button></li>';
+  }).join("");
+  $("checkups").innerHTML='<h2>산전 검사·접종 일정표</h2><ul class="chk-list">'+rows+'</ul><p class="note">예정일 기준 권장 시기예요. 정확한 날짜는 병원과 상의하세요.</p>';
+  $("checkups").querySelectorAll(".mini").forEach(b=>b.onclick=()=>{view=b.dataset.d.slice(0,7);renderCal();openModal(b.dataset.d,b.dataset.n,"병원/검사")});
+}
+function syncTimer(){
+  if(timerId){clearInterval(timerId);timerId=null}
+  if((toolTab==="kick"&&kickStart)||(toolTab==="cont"&&contStart)){
+    timerId=setInterval(()=>{
+      const el=$("tElapsed");
+      if(el)el.textContent=fmtClock(Date.now()-(toolTab==="kick"?kickStart:contStart));
+    },1000);
+  }
+}
+function renderTools(){
+  if(!S.date){$("tools").hidden=true;return}
+  $("tools").hidden=false;
+  const tabs='<div class="tabs" role="tablist"><button role="tab" data-tab="kick" aria-selected="'+(toolTab==="kick")+'">태동 카운터</button><button role="tab" data-tab="cont" aria-selected="'+(toolTab==="cont")+'">진통 타이머</button><button role="tab" data-tab="health" aria-selected="'+(toolTab==="health")+'">영양제·기록</button></div>';
+  let body="";
+  if(toolTab==="kick"){
+    const el=kickStart?fmtClock(Date.now()-kickStart):"00:00";
+    body='<div class="counter-box"><div class="counter-num">'+kickCount+'회</div><div class="counter-sub">경과 시간 <strong id="tElapsed">'+el+'</strong></div><div class="counter-acts"><button class="btn-lg" id="kickTap">태동 +1</button>'+(kickCount?'<button class="btn-sec" id="kickSave">저장</button><button class="btn-sec" id="kickReset">초기화</button>':'')+'</div></div>';
+    if(S.kicks.length){
+      body+='<ul class="hist">'+S.kicks.slice(0,5).map((k,i)=>'<li><span>'+k.date.slice(5)+' '+k.time+' · <b>'+k.count+'회</b> ('+k.mins+'분)</span><button class="mini" data-kdel="'+i+'">삭제</button></li>').join("")+'</ul>';
+    }
+  }else if(toolTab==="cont"){
+    const el=contStart?fmtClock(Date.now()-contStart):"00:00";
+    body='<div class="counter-box"><div class="counter-num" id="tElapsed">'+el+'</div><div class="counter-sub">'+(contStart?"진통 측정 중이에요":"진통이 시작되면 버튼을 누르세요")+'</div><div class="counter-acts"><button class="'+(contStart?"btn-warn":"btn-lg")+'" id="contBtn">'+(contStart?"진통 끝":"진통 시작")+'</button>'+(S.contractions.length?'<button class="btn-sec" id="contClear">비우기</button>':'')+'</div></div>';
+    if(S.contractions.length){
+      body+='<ul class="hist">'+S.contractions.slice(0,6).map(c=>'<li><span>'+fmtHM(c.start)+' · 지속 <b>'+fmtDur(c.durSec)+'</b></span><small>'+(c.gapSec?"간격 "+fmtDur(c.gapSec):"첫 기록")+'</small></li>').join("")+'</ul>';
+    }
+    body+='<p class="note">5분 간격으로 1분씩 1시간 이상 지속되면 병원에 연락하세요.</p>';
+  }else{
+    const td=ymd(today()),todaySupps=S.supps[td]||[];
+    body='<h3>오늘 챙긴 영양제</h3><div class="supps">'+SUPPS.map(n=>'<button class="supp" data-sup="'+n+'" aria-pressed="'+todaySupps.includes(n)+'">'+n+'</button>').join("")+'</div><h3>체중 · 진료 메모</h3><div class="logform"><input id="logW" type="number" step="0.1" placeholder="체중(kg)" aria-label="체중"><input id="logM" placeholder="진료 메모 (예: 아기 500g)" aria-label="메모"><button class="btn" id="logAdd">저장</button></div>';
+    if(S.logs.length){
+      body+='<ul class="hist">'+S.logs.slice(0,5).map((l,i)=>'<li><span>'+l.date.slice(5)+(l.weight?' · <b>'+esc(l.weight)+'kg</b>':'')+(l.memo?' · '+esc(l.memo):'')+'</span><button class="mini" data-ldel="'+i+'">삭제</button></li>').join("")+'</ul>';
+    }
+  }
+  $("tools").innerHTML='<h2>임산부 건강 기록</h2>'+tabs+body;
+  $("tools").querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{toolTab=b.dataset.tab;renderTools()});
+  if(toolTab==="kick"){
+    $("kickTap").onclick=()=>{if(!kickStart)kickStart=Date.now();kickCount++;renderTools()};
+    if($("kickSave"))$("kickSave").onclick=()=>{
+      const mins=Math.max(1,Math.round((Date.now()-kickStart)/60000));
+      S.kicks.unshift({date:ymd(today()),time:fmtHM(kickStart),count:kickCount,mins});
+      S.kicks=S.kicks.slice(0,20);kickStart=null;kickCount=0;save();renderTools();
+    };
+    if($("kickReset"))$("kickReset").onclick=()=>{kickStart=null;kickCount=0;renderTools()};
+    $("tools").querySelectorAll("[data-kdel]").forEach(b=>b.onclick=()=>{S.kicks.splice(+b.dataset.kdel,1);save();renderTools()});
+  }else if(toolTab==="cont"){
+    $("contBtn").onclick=()=>{
+      const now=Date.now();
+      if(!contStart){contStart=now}
+      else{
+        const durSec=Math.max(1,Math.round((now-contStart)/1000));
+        const prev=S.contractions[0];
+        const gapSec=prev?Math.round((contStart-prev.start)/1000):0;
+        S.contractions.unshift({start:contStart,end:now,durSec,gapSec});
+        S.contractions=S.contractions.slice(0,20);contStart=null;save();
+      }
+      renderTools();
+    };
+    if($("contClear"))$("contClear").onclick=()=>{S.contractions=[];contStart=null;save();renderTools()};
+  }else{
+    const td=ymd(today());
+    $("tools").querySelectorAll("[data-sup]").forEach(b=>b.onclick=()=>{
+      const cur=S.supps[td]||[],n=b.dataset.sup;
+      S.supps[td]=cur.includes(n)?cur.filter(x=>x!==n):cur.concat(n);
+      save();renderTools();
+    });
+    $("logAdd").onclick=()=>{
+      const w=$("logW").value.trim(),m=$("logM").value.trim();
+      if(!w&&!m){$("logM").focus();return}
+      S.logs.unshift({date:td,weight:w,memo:m});
+      S.logs=S.logs.slice(0,30);save();renderTools();
+    };
+    $("tools").querySelectorAll("[data-ldel]").forEach(b=>b.onclick=()=>{S.logs.splice(+b.dataset.ldel,1);save();renderTools()});
+  }
+  syncTimer();
 }
 function route(){const k=location.hash.slice(1);if((k==='baby'||k==='mom')&&S.date)showDetail(k);else $('detail').hidden=true}
 window.addEventListener('hashchange',route);

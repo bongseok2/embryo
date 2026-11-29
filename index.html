@@ -11,18 +11,22 @@
 </head>
 <body>
 <main>
+  <div class="topbar"><button class="tbtn" id="themeBtn" aria-label="테마 전환">🌙 다크</button></div>
   <div id="hero"></div>
   <section id="setup" class="setup" hidden></section>
   <section id="info" class="info"></section>
+  <section id="checkups" class="checkups" hidden></section>
+  <section id="tools" class="tools" hidden></section>
   <section id="plan">
     <h2>일정과 할 일</h2>
     <div class="calhead">
       <button class="arrow" id="prev" aria-label="이전 달">‹</button>
-      <strong id="mon"></strong>
+      <div class="caltitle"><strong id="mon"></strong><button class="todaybtn" id="todayBtn">오늘</button></div>
       <button class="arrow" id="next" aria-label="다음 달">›</button>
     </div>
     <div class="cal" id="cal"></div>
     <p class="note">날짜를 누르면 그날의 일정을 보고 추가할 수 있어요.</p>
+    <div id="upcoming"></div>
   </section>
 </main>
 <div class="detail" id="detail" hidden></div>
@@ -32,6 +36,15 @@
     <div class="add">
       <input id="newTitle" placeholder="일정이나 할 일을 입력하세요" aria-label="일정">
       <button class="btn" id="addBtn">추가</button>
+      <div class="row">
+        <input id="newTime" type="time" aria-label="시간">
+        <select id="newTag" aria-label="분류">
+          <option value="">일반</option>
+          <option value="병원/검사">병원/검사</option>
+          <option value="영양제">영양제</option>
+          <option value="준비물">준비물</option>
+        </select>
+      </div>
     </div>
     <div id="list"></div>
   </div>
