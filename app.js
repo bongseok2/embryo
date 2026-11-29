@@ -48,14 +48,24 @@ function renderHero(){
   $("hero").innerHTML='<div class="hero"><div class="ring"><svg viewBox="0 0 112 112" aria-hidden="true"><circle cx="56" cy="56" r="48" fill="none" stroke="currentColor" stroke-opacity=".18" stroke-width="10"/><circle cx="56" cy="56" r="48" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="'+off+'"/></svg><div class="n"><div>'+s.num+'<small>'+s.unit+'</small></div></div></div><div><h1>'+esc(S.nick)+' '+s.title+'</h1><p>'+s.sub+'</p><button class="link" id="chg">날짜 바꾸기</button></div></div>';
   $("chg").onclick=()=>{showSetup=true;draftMode=S.mode;render()};
 }
-function renderSetup(){
+function dateSelects(v){
+  const y0=new Date().getFullYear(),vv=v||["","",""];
+  const opt=(a,b,sel,ph,suf)=>{let h='<option value="">'+ph+'</option>';for(let i=a;i<=b;i++)h+='<option value="'+i+'"'+(String(i)===String(sel)?" selected":"")+'>'+i+suf+'</option>';return h};
+  return '<div class="dsel"><select id="sy" aria-label="연도">'+opt(y0-2,y0+2,vv[0],"연도","년")+'</select><select id="sm" aria-label="월">'+opt(1,12,vv[1],"월","월")+'</select><select id="sd" aria-label="일">'+opt(1,31,vv[2],"일","일")+'</select></div>';
+}
+function readDate(){
+  const y=+$("sy").value,m=+$("sm").value,d=+$("sd").value;
+  if(!y||!m||!d)return"";
+  return y+"-"+String(m).padStart(2,"0")+"-"+String(Math.min(d,new Date(y,m,0).getDate())).padStart(2,"0");
+}
+function renderSetup(v){
   const need=!S.date||showSetup;
   $("setup").hidden=!need;
   if(!need)return;
-  const isP=draftMode==="preg";
-  $("setup").innerHTML='<h2>'+(S.date?"날짜 바꾸기":"먼저 날짜를 알려 주세요")+'</h2><div class="seg"><button data-m="preg" aria-pressed="'+isP+'">임신 중</button><button data-m="baby" aria-pressed="'+!isP+'">출산 후</button></div><label for="sn">태명</label><input id="sn" value="'+esc(S.nick)+'" maxlength="10"><label for="sd">'+(isP?"출산 예정일":"아기 생일")+'</label><input type="date" id="sd" value="'+esc(S.date)+'"><div style="margin-top:12px"><button class="btn" id="sv">저장</button></div>';
-  $("setup").querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{draftMode=b.dataset.m;const v=$("sd").value;S.nick=$("sn").value.trim()||S.nick;renderSetup();$("sd").value=v});
-  $("sv").onclick=()=>{const v=$("sd").value;if(!v){$("sd").focus();return}S.mode=draftMode;S.date=v;S.nick=$("sn").value.trim()||"오복이";showSetup=false;save();render()};
+  const isP=draftMode==="preg",dv=v||(S.date?S.date.split("-").map(Number):null);
+  $("setup").innerHTML='<h2>'+(S.date?"날짜 바꾸기":"먼저 날짜를 알려 주세요")+'</h2><div class="seg"><button data-m="preg" aria-pressed="'+isP+'">임신 중</button><button data-m="baby" aria-pressed="'+!isP+'">출산 후</button></div><label for="sn">태명</label><input id="sn" value="'+esc(S.nick)+'" maxlength="10"><label for="sy">'+(isP?"출산 예정일":"아기 생일")+'</label>'+dateSelects(dv)+'<div style="margin-top:12px"><button class="btn" id="sv">저장</button></div>';
+  $("setup").querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{draftMode=b.dataset.m;const cur=[$("sy").value,$("sm").value,$("sd").value];S.nick=$("sn").value.trim()||S.nick;renderSetup(cur)});
+  $("sv").onclick=()=>{const v=readDate();if(!v){[$("sy"),$("sm"),$("sd")].find(x=>!x.value).focus();return}S.mode=draftMode;S.date=v;S.nick=$("sn").value.trim()||"오복이";showSetup=false;save();render()};
 }
 function renderInfo(){
   const s=stage();
