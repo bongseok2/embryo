@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F1F3FA">
+<title>주차별 육아 플래너</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div id="hero"></div>
+  <section id="setup" class="setup" hidden></section>
+  <section id="info" class="info"></section>
+  <section id="plan">
+    <h2>일정과 할 일</h2>
+    <div class="calhead">
+      <button class="arrow" id="prev" aria-label="이전 달">‹</button>
+      <strong id="mon"></strong>
+      <button class="arrow" id="next" aria-label="다음 달">›</button>
+    </div>
+    <div class="cal" id="cal"></div>
+    <p class="note">날짜를 누르면 그날의 일정을 보고 추가할 수 있어요.</p>
+  </section>
+</main>
+<div class="detail" id="detail" hidden></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mt" hidden>
+  <div class="sheet">
+    <div class="mh"><h2 id="mt"></h2><button id="close" aria-label="닫기">✕</button></div>
+    <div class="add">
+      <input id="newTitle" placeholder="일정이나 할 일을 입력하세요" aria-label="일정">
+      <button class="btn" id="addBtn">추가</button>
+    </div>
+    <div id="list"></div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
