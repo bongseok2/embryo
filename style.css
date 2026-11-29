@@ -128,5 +128,8 @@ main{display:flex;flex-direction:column}
 .supp[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .logform{display:grid;grid-template-columns:100px 1fr auto;gap:8px;margin-top:8px}
 .logform input{border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:8px 10px;min-width:0;width:100%}
-.edit .row{display:flex;gap:6px}
+.edit .row{display:flex;gap:6px;flex-wrap:wrap}
 .task .tm{font-size:12px;color:var(--accent);margin-right:6px;font-weight:700}
+.timepick{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:6px;flex:1;min-width:210px}
+.add .row{flex-wrap:wrap}
+.add .row>select,.edit .row>select{flex:0 0 104px}

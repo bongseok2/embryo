@@ -24,8 +24,19 @@ const today=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth()
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const diff=(a,b)=>Math.round((a-b)/864e5);
 let S={mode:"preg",date:"",nick:"오복이",tasks:[],theme:"",kicks:[],contractions:[],supps:{},logs:[]},sel=ymd(today()),view=ymd(today()).slice(0,7),editing=null,showSetup=false,draftMode="preg",toolTab="kick",kickStart=null,kickCount=0,contStart=null,timerId=null;
-try{const r=localStorage.getItem("mp1");if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
-const save=()=>{try{localStorage.setItem("mp1",JSON.stringify(S))}catch(e){}};
+const firebaseConfig={
+  apiKey:"AIzaSyDyAccTyAZISY0QdRxmOwUYMA0ehS7HUVQ",
+  authDomain:"test-8545e.firebaseapp.com",
+  databaseURL:"https://test-8545e-default-rtdb.firebaseio.com",
+  projectId:"test-8545e",
+  storageBucket:"test-8545e.firebasestorage.app",
+  messagingSenderId:"598897559491",
+  appId:"1:598897559491:web:687bbeb32be4668756df76",
+  measurementId:"G-JPPSYE9JYC"
+};
+firebase.initializeApp(firebaseConfig);
+const db=firebase.database();
+const save=()=>{db.ref("planner").set({mode:S.mode,date:S.date,nick:S.nick,theme:S.theme,kicks:S.kicks,contractions:S.contractions,supps:S.supps,logs:S.logs})};
 function applyTheme(){
   const sysDark=window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches;
   const isDark=S.theme?S.theme==="dark":sysDark;
@@ -94,7 +105,7 @@ function renderUpcoming(){
   const t=today(),end=ymd(addDays(t,14)),tStr=ymd(t);
   const up=S.tasks.filter(a=>!a.done&&a.date>=tStr&&a.date<=end).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||"99:99").localeCompare(b.time||"99:99")).slice(0,5);
   if(!up.length){$("upcoming").innerHTML="";return}
-  $("upcoming").innerHTML='<div class="up"><h3>다가오는 일정 (2주 이내)</h3>'+up.map(a=>{const x=parse(a.date),dLeft=diff(x,t);return'<button class="up-item" data-d="'+a.date+'"><span>'+(a.time?'<b class="tm">'+esc(a.time)+'</b> ':'')+esc(a.title)+(a.tag?'<span class="tag">'+esc(a.tag)+'</span>':'')+'</span><small>'+(dLeft===0?"오늘":(x.getMonth()+1)+"/"+x.getDate()+" (D-"+dLeft+")")+'</small></button>'}).join("")+'</div>';
+  $("upcoming").innerHTML='<div class="up"><h3>다가오는 일정 (2주 이내)</h3>'+up.map(a=>{const x=parse(a.date),dLeft=diff(x,t),txt=a.do||a.title||"";return'<button class="up-item" data-d="'+a.date+'"><span>'+(a.time?'<b class="tm">'+esc(fmtTime(a.time))+'</b> ':'')+esc(txt)+(a.tag?'<span class="tag">'+esc(a.tag)+'</span>':'')+'</span><small>'+(dLeft===0?"오늘":(x.getMonth()+1)+"/"+x.getDate()+" (D-"+dLeft+")")+'</small></button>'}).join("")+'</div>';
   $("upcoming").querySelectorAll(".up-item").forEach(b=>b.onclick=()=>openModal(b.dataset.d));
 }
 function renderCal(){
@@ -102,15 +113,47 @@ function renderCal(){
   $("mon").textContent=y+"년 "+m+"월";
   let h=DOW.map((d,j)=>'<div class="dow'+(j?'':' sun')+'">'+d+'</div>').join("")+'<div></div>'.repeat(first.getDay());
   for(let i=1;i<=n;i++){const k=view+"-"+String(i).padStart(2,"0"),ts=sortTasks(S.tasks.filter(a=>a.date===k)),c=ts.filter(a=>!a.done).length;
-    h+='<button class="day'+(k===t?" today":"")+(HOL[k]||new Date(y,m-1,i).getDay()===0?" red":"")+'" data-d="'+k+'" aria-label="'+m+'월 '+i+'일'+(HOL[k]?", "+HOL[k]:"")+(c?", 할 일 "+c+"개":"")+'"><b>'+i+'</b>'+ts.slice(0,2).map(a=>'<em'+(a.done?' class="d"':'')+'>'+(a.time?a.time+" ":"")+esc(a.title)+'</em>').join("")+(ts.length>2?'<em>+'+(ts.length-2)+'</em>':"")+'</button>'}
+    h+='<button class="day'+(k===t?" today":"")+(HOL[k]||new Date(y,m-1,i).getDay()===0?" red":"")+'" data-d="'+k+'" aria-label="'+m+'월 '+i+'일'+(HOL[k]?", "+HOL[k]:"")+(c?", 할 일 "+c+"개":"")+'"><b>'+i+'</b>'+ts.slice(0,2).map(a=>'<em'+(a.done?' class="d"':'')+'>'+(a.time?a.time+" ":"")+esc(a.do||a.title||"")+'</em>').join("")+(ts.length>2?'<em>+'+(ts.length-2)+'</em>':"")+'</button>'}
   $("cal").innerHTML=h;
   $("cal").querySelectorAll(".day").forEach(b=>b.onclick=()=>openModal(b.dataset.d));
   renderUpcoming();
 }
+function timeSelectHtml(p,val){
+  let ap="",h="",m="00";
+  if(val&&val.includes(":")){
+    const[hh,mm]=val.split(":");const h24=+hh;
+    if(!isNaN(h24)){ap=h24<12?"오전":"오후";h=String(h24%12||12);m=mm||"00"}
+  }
+  const apOpts=['<option value="">시간 없음</option>','오전','오후'].map((x,i)=>i?'<option value="'+x+'"'+(ap===x?" selected":"")+'>'+x+'</option>':x).join("");
+  let hOpts='<option value="">시</option>';
+  for(let i=1;i<=12;i++)hOpts+='<option value="'+i+'"'+(h===String(i)?" selected":"")+'>'+i+'시</option>';
+  const mins=["00","05","10","15","20","25","30","35","40","45","50","55"];
+  if(m&&!mins.includes(m))mins.push(m),mins.sort();
+  const mOpts=mins.map(x=>'<option value="'+x+'"'+(m===x?" selected":"")+'>'+x+'분</option>').join("");
+  return'<select id="'+p+'Ap" aria-label="오전/오후">'+apOpts+'</select><select id="'+p+'H" aria-label="시">'+hOpts+'</select><select id="'+p+'M" aria-label="분">'+mOpts+'</select>';
+}
+function bindTimeSelect(p){
+  const apEl=$(p+"Ap"),hEl=$(p+"H");
+  if(!apEl||!hEl)return;
+  apEl.onchange=()=>{if(!apEl.value)hEl.value="";else if(!hEl.value)hEl.value=apEl.value==="오전"?"9":"2"};
+  hEl.onchange=()=>{if(hEl.value&&!apEl.value)apEl.value="오전"};
+}
+function readTime(p){
+  const ap=$(p+"Ap").value,h=+$(p+"H").value,m=$(p+"M").value||"00";
+  if(!ap||!h)return"";
+  const h24=ap==="오전"?(h===12?0:h):(h===12?12:h+12);
+  return String(h24).padStart(2,"0")+":"+m;
+}
+function fmtTime(t){
+  if(!t||!t.includes(":"))return t||"";
+  const[hh,mm]=t.split(":");const h24=+hh;
+  if(isNaN(h24))return t;
+  return(h24<12?"오전 ":"오후 ")+(h24%12||12)+":"+mm;
+}
 function openModal(d,pre,preTag){
   sel=d;editing=null;$("modal").hidden=false;
   const x=parse(d);$("mt").textContent=(x.getMonth()+1)+"월 "+x.getDate()+"일 ("+DOW[x.getDay()]+")"+(HOL[d]?" · "+HOL[d]:"");
-  $("newTitle").value=pre||"";$("newTime").value="";$("newTag").value=preTag||"";renderList();$("newTitle").focus();
+  $("newTitle").value=pre||"";$("newTimePick").innerHTML=timeSelectHtml("new","");bindTimeSelect("new");$("newTag").value=preTag||"";renderList();$("newTitle").focus();
 }
 function closeModal(){$("modal").hidden=true;editing=null;renderCal()}
 function renderList(){
@@ -118,34 +161,39 @@ function renderList(){
   let h="";
   if(!items.length)h+='<div class="empty">이 날은 일정이 없어요. 위에서 추가해 보세요.</div>';
   items.forEach(t=>{
+    const txt=t.do||t.title||"";
     if(editing===t.id){
       const tagOpts=["","병원/검사","영양제","준비물"].map(v=>'<option value="'+v+'"'+(t.tag===v?" selected":"")+'>'+(v||"일반")+'</option>').join("");
-      h+='<div class="task"><div class="edit"><input id="eT" value="'+esc(t.title)+'" aria-label="할 일 수정"><div class="row"><input id="eTm" type="time" value="'+esc(t.time||"")+'" aria-label="시간 수정"><select id="eTg" aria-label="분류 수정">'+tagOpts+'</select></div><div class="acts"><button class="btn" data-a="ok" data-id="'+t.id+'">저장</button><button data-a="no">취소</button></div></div></div>';
+      h+='<div class="task"><div class="edit"><input id="eT" value="'+esc(txt)+'" aria-label="할 일 수정"><div class="row"><div class="timepick">'+timeSelectHtml("eTm",t.time||"")+'</div><select id="eTg" aria-label="분류 수정">'+tagOpts+'</select></div><div class="acts"><button class="btn" data-a="ok" data-id="'+t.id+'">저장</button><button data-a="no">취소</button></div></div></div>';
     }else{
-      h+='<div class="task'+(t.done?" done":"")+'"><input type="checkbox" data-a="chk" data-id="'+t.id+'" '+(t.done?"checked":"")+' aria-label="완료"><div class="t">'+(t.time?'<span class="tm">'+esc(t.time)+'</span>':'')+'<span>'+esc(t.title)+'</span>'+(t.tag?'<span class="tag">'+esc(t.tag)+'</span>':'')+'</div><div class="acts"><button data-a="edit" data-id="'+t.id+'">수정</button><button class="del" data-a="del" data-id="'+t.id+'">삭제</button></div></div>';
+      h+='<div class="task'+(t.done?" done":"")+'"><input type="checkbox" data-a="chk" data-id="'+t.id+'" '+(t.done?"checked":"")+' aria-label="완료"><div class="t">'+(t.time?'<span class="tm">'+esc(fmtTime(t.time))+'</span>':'')+'<span>'+esc(txt)+'</span>'+(t.tag?'<span class="tag">'+esc(t.tag)+'</span>':'')+'</div><div class="acts"><button data-a="edit" data-id="'+t.id+'">수정</button><button class="del" data-a="del" data-id="'+t.id+'">삭제</button></div></div>';
     }
   });
   $("list").innerHTML=h;
+  bindTimeSelect("eTm");
   $("list").querySelectorAll("[data-a]").forEach(el=>{
     const a=el.dataset.a,id=el.dataset.id;
     const fn=()=>{
       const t=S.tasks.find(x=>x.id===id);
-      if(a==="chk"){t.done=el.checked}
+      if(a==="chk"){t.done=el.checked;db.ref("alarm_list/"+id).update({done:t.done})}
       else if(a==="edit"){editing=id;render();return}
       else if(a==="no"){editing=null;render();return}
-      else if(a==="del"){S.tasks=S.tasks.filter(x=>x.id!==id)}
-      else if(a==="ok"){const v=$("eT").value.trim();if(!v){$("eT").focus();return}t.title=v;t.time=$("eTm").value;t.tag=$("eTg").value;editing=null}
-      save();render();
+      else if(a==="del"){S.tasks=S.tasks.filter(x=>x.id!==id);db.ref("alarm_list/"+id).remove()}
+      else if(a==="ok"){const v=$("eT").value.trim();if(!v){$("eT").focus();return}t.do=v;t.time=readTime("eTm");t.tag=$("eTg").value;editing=null;db.ref("alarm_list/"+id).update({do:t.do,time:t.time,tag:t.tag})}
+      render();
     };
     if(a==="chk")el.onchange=fn;else el.onclick=fn;
   });
 }
 function addTask(title,date,time,tag){
   title=title.trim();if(!title)return;
-  S.tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title,date,time:time||"",tag:tag||"",done:false});
-  save();render();
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const item={do:title,time:time||"",date,tag:tag||"",done:false};
+  S.tasks.push(Object.assign({id},item));
+  db.ref("alarm_list/"+id).set(item);
+  render();
 }
-$("addBtn").onclick=()=>{const v=$("newTitle").value;if(!v.trim()){$("newTitle").focus();return}addTask(v,sel,$("newTime").value,$("newTag").value);$("newTitle").value="";$("newTime").value="";$("newTitle").focus()};
+$("addBtn").onclick=()=>{const v=$("newTitle").value;if(!v.trim()){$("newTitle").focus();return}addTask(v,sel,readTime("new"),$("newTag").value);$("newTitle").value="";$("newTimePick").innerHTML=timeSelectHtml("new","");bindTimeSelect("new");$("newTitle").focus()};
 $("newTitle").onkeydown=e=>{if(e.key==="Enter")$("addBtn").click()};
 const shift=n=>{const[y,m]=view.split("-").map(Number),d=new Date(y,m-1+n,1);view=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");renderCal()};
 $("prev").onclick=()=>shift(-1);
@@ -213,7 +261,7 @@ function renderCheckups(){
   const d0=parse(S.date),md=d=>(d.getMonth()+1)+"."+d.getDate();
   const rows=CHECKUPS.map(([name,w1,w2])=>{
     const a=addDays(d0,-280+w1*7),b=addDays(d0,-280+w2*7+6),mid=addDays(d0,-280+Math.round((w1+w2)/2)*7);
-    const isNow=s.num>=w1&&s.num<=w2,done=S.tasks.some(t=>t.title.includes(name.split("(")[0].trim()));
+    const isNow=s.num>=w1&&s.num<=w2,done=S.tasks.some(t=>(t.do||t.title||"").includes(name.split("(")[0].trim()));
     return'<li><div class="chk-info"><strong>'+esc(name)+(done?' <span class="tag">등록됨</span>':'')+'</strong><small'+(isNow?' class="now"':'')+'>'+w1+'~'+w2+'주 ('+md(a)+' ~ '+md(b)+')'+(isNow?' · 지금 시기예요':'')+'</small></div><button class="mini" data-n="'+esc(name)+'" data-d="'+ymd(mid)+'">일정 추가</button></li>';
   }).join("");
   $("checkups").innerHTML='<h2>산전 검사·접종 일정표</h2><ul class="chk-list">'+rows+'</ul><p class="note">예정일 기준 권장 시기예요. 정확한 날짜는 병원과 상의하세요.</p>';
@@ -297,4 +345,22 @@ function renderTools(){
 }
 function route(){const k=location.hash.slice(1);if((k==='baby'||k==='mom')&&S.date)showDetail(k);else $('detail').hidden=true}
 window.addEventListener('hashchange',route);
+db.ref("planner").on("value",snap=>{
+  const v=snap.val();
+  if(v){
+    S.mode=v.mode||"preg";S.date=v.date||"";S.nick=v.nick||"오복이";S.theme=v.theme||"";
+    S.kicks=Array.isArray(v.kicks)?v.kicks:[];
+    S.contractions=Array.isArray(v.contractions)?v.contractions:[];
+    S.supps=v.supps&&typeof v.supps==="object"?v.supps:{};
+    S.logs=Array.isArray(v.logs)?v.logs:[];
+  }
+  applyTheme();render();route();
+});
+db.ref("alarm_list").on("value",snap=>{
+  const v=snap.val();
+  if(!v)S.tasks=[];
+  else if(Array.isArray(v))S.tasks=v.map((x,i)=>x?Object.assign({id:String(i)},x):null).filter(Boolean);
+  else S.tasks=Object.entries(v).map(([id,x])=>Object.assign({id},x));
+  render();
+});
 render();route();
