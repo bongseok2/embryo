@@ -1,0 +1,16 @@
+{
+  "name": "주차별 육아 플래너",
+  "short_name": "육아 플래너",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#F1F3FA",
+  "theme_color": "#F7E3A1",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
